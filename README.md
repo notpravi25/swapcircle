@@ -1,56 +1,46 @@
-# SwapCircle – Member 4 Modules (Communication, Exchange Lifecycle & Trust)
+# SwapCircle – Smart, Location-Based, Money-Free Item Exchange Platform
 
-Self-contained, independently testable Python/FastAPI package implementing all **Member 4** responsibilities for **SwapCircle – A Smart, Location-Based, Money-Free Item Exchange Platform**.
-
-Designed to plug directly into **Member 2's** shared FastAPI backend with **zero competing backend servers** and **zero merge conflicts**.
+SwapCircle enables permanent, money-free physical item exchanges across **2-person**, **mandatory 3-person circular**, and **extended 4+ person cycles**, combining graph-based matching, PostGIS spatial discovery, exchange lifecycle orchestration, real-time chat, notifications, verified reviews, disputes/misconduct, and immutable history tracking.
 
 ---
 
-## Modules Included
+## Integrated Repository Structure (Member 3 + Member 4)
 
-| Module | Package | Summary |
-| :--- | :--- | :--- |
-| **Module A** | `communication/exchange_lifecycle/` | 10-state exchange lifecycle machine, 2/3/4+ cycle validation, participant accept/reject, owner availability confirmation, Member 2 reservation/expiry/ownership transfer hooks, safe cancellation (holds items mid-handover), idempotent completion |
-| **Module B** | `communication/chat/` | Private (2-person) & Group (3+ person) real-time FastAPI WebSockets, persistent messages, duplicate idempotency (`client_message_id`), read/unread counts, Pillow-validated image uploads via `StoragePort` + authorized signed URLs |
-| **Module C** | `communication/notifications/` | Reusable `NotificationDispatcher` across all 17 event types, deduplication, per-user privacy, read/unread endpoints, extensible `NotificationChannel` hook |
-| **Module D** | `communication/reviews/` | Post-`COMPLETED` verified reviews for 2-person and multi-person cycles, duplicate prevention, multi-criteria averages, strictly separate from misconduct |
-| **Module E** | `communication/disputes/` | Participant dispute reporting (8 categories), private evidence & responses, admin decisions (`require_admin`), verified misconduct records (unverified reports never create public flags), Member 2 account restriction hook, user appeals |
-| **Module F** | `communication/history/` | Immutable append-only `exchange_events` timeline, participant history access control, item reuse count, community/user impact stats with clearly labelled environmental estimates |
+- **`matching-engine/` (Member 3):** Pure-Python NetworkX graph builder, bounded item-consistent cycle detector, explainable compatibility scorer, and coordinate-safe location helpers.
+- **`backend/` (Member 3 + Unified FastAPI Entrypoint):**
+  - `backend/app/main.py` — Single unified FastAPI `app` mounting **Member 3** (`/api/v1/locations/*`, `/api/v1/matching/*`) AND **Member 4** (`/api/v1/exchanges/*`, `/api/v1/chat/*`, `/api/v1/notifications/*`, `/api/v1/reviews/*`, `/api/v1/disputes/*`, `/api/v1/history/*`, plus `WS /api/v1/chat/ws/{conversation_id}`).
+  - PostGIS spatial queries & migration (`backend/app/database/migrations/001_member3_postgis_and_matching.sql`).
+- **`communication/` (Member 4):**
+  - `exchange_lifecycle/` — 10-state exchange machine, single connected cycle validation, durable idempotent Member 2 external operation orchestration.
+  - `chat/` — Private & group real-time WebSockets, persistent messaging, bounded Pillow-validated image uploads.
+  - `notifications/` — Reusable `NotificationDispatcher` (all 17 event types) + Member 3 `NotificationEmitter` bridge.
+  - `reviews/` — Post-completion verified reviews & reputation summaries.
+  - `disputes/` — Disputes, bounded image/PDF evidence, admin decisions, verified misconduct, appeals & privacy.
+  - `history/` — Immutable sequenced event timelines & impact tracker.
+  - `integrations/member3_bridge.py` — Clean adapter bridging Member 3's `CandidateCycleOut` / `NotificationEmitter` into Member 4's `ExchangeLifecycleService` & `NotificationDispatcher` without duplicating matching logic.
+- **`docs/`:**
+  - [`docs/api-contracts.md`](docs/api-contracts.md) — Member 3 matching & location contracts.
+  - [`docs/member4-integration-contracts.md`](docs/member4-integration-contracts.md) — Member 4 REST, WebSocket, auth, port, and database contracts.
 
 ---
 
-## Quick Start (Local Development & Swagger UI)
+## Quick Start
 
 1. Install dependencies:
    ```bash
    pip install -r requirements.txt
    ```
-2. Run the standalone dev harness (for local Swagger testing only):
+2. Run the unified FastAPI server (Member 3 + Member 4):
    ```bash
-   python -m uvicorn dev_server:app --reload
+   uvicorn app.main:app --app-dir backend --reload
    ```
-3. Open interactive API docs at `http://127.0.0.1:8000/docs`.
-4. In dev mode (`ALLOW_DEV_HEADER_AUTH=true`), pass header:
-   - `X-User-Id: <uuid>` (required)
-   - `X-User-Role: USER` or `ADMIN` (optional, defaults to `USER`)
+   Open `http://127.0.0.1:8000/docs` for unified Swagger documentation.
 
 ---
 
-## Running Tests
+## Running All Test Suites
 
 ```bash
-python -m pytest -v
+# Run Member 3 matching engine tests + Member 3 API tests + Member 4 tests + M3<->M4 integration tests
+python -m pytest matching-engine/tests backend/tests communication/tests -v
 ```
-
-Tests run against an isolated in-memory SQLite database using SQLAlchemy 2.0 (fully compatible with PostgreSQL in production) and realistic mock adapters for Member 2's reservation, ownership transfer, moderation, and Supabase Storage services.
-
----
-
-## Team Integration
-
-See [`docs/member4-integration-contracts.md`](docs/member4-integration-contracts.md) for:
-- Exact 10-line integration snippet to mount `register_member4_routes(app)` into Member 2's `backend/app/main.py`
-- `Protocol` port definitions (`ReservationPort`, `OwnershipTransferPort`, `AccountModerationPort`, `StoragePort`)
-- Member 3 candidate cycle JSON schema
-- Member 1 REST & WebSocket payload contracts
-

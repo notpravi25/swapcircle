@@ -1,6 +1,7 @@
 # Python
 __pycache__/
 *.py[cod]
+*$py.class
 *.pyo
 .pytest_cache/
 .venv/
@@ -9,14 +10,15 @@ env/
 
 # Environment & local dev databases
 .env
+.env.*
+!.env.example
 *.db
 *.sqlite
 *.sqlite3
 
-# Editors / OS / Archives
+# IDE, OS & Archives
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 *.zip
-
