@@ -13,10 +13,13 @@ node_modules/
 dist/
 *.tsbuildinfo
 
-# Environment & local dev databases
+# Environment, local storage & local dev databases
 .env
 .env.*
 !.env.example
+!backend/.env.example
+local_storage/
+backend/local_storage/
 *.db
 *.sqlite
 *.sqlite3

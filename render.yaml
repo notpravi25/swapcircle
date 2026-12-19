@@ -1,0 +1,52 @@
+# Render Blueprint for SwapCircle FastAPI Backend + Scheduled Expiry Job
+# Deploy from GitHub in Render Dashboard -> Blueprints.
+services:
+  - type: web
+    name: swapcircle-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    preDeployCommand: alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: SUPABASE_JWKS_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: CRON_JOB_SECRET
+        generateValue: true
+
+  - type: cron
+    name: swapcircle-reservation-expiry
+    runtime: python
+    rootDir: backend
+    schedule: "*/15 * * * *"
+    buildCommand: pip install httpx
+    startCommand: >
+      python -c "import os, httpx;
+      r = httpx.post(os.environ['API_URL'].rstrip('/') + '/api/v1/internal/jobs/expire-reservations',
+      headers={'X-Cron-Secret': os.environ['CRON_JOB_SECRET']}, timeout=30);
+      r.raise_for_status(); print(r.text)"
+    envVars:
+      - key: API_URL
+        sync: false
+      - key: CRON_JOB_SECRET
+        fromService:
+          type: web
+          name: swapcircle-api
+          envVarKey: CRON_JOB_SECRET

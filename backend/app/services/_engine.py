@@ -7,4 +7,4 @@ from pathlib import Path
 
 _ENGINE_DIR = str(Path(__file__).resolve().parents[3] / "matching-engine")
 if _ENGINE_DIR not in sys.path:
-    sys.path.insert(0, _ENGINE_DIR)
+    sys.path.append(_ENGINE_DIR)
