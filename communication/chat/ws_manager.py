@@ -15,8 +15,14 @@ class ChatConnectionManager:
     def __init__(self) -> None:
         self._connections: dict[UUID, list[tuple[UUID, WebSocket]]] = defaultdict(list)
 
-    async def connect(self, conversation_id: UUID, user_id: UUID, websocket: WebSocket) -> None:
-        await websocket.accept()
+    async def connect(
+        self,
+        conversation_id: UUID,
+        user_id: UUID,
+        websocket: WebSocket,
+        subprotocol: str | None = None,
+    ) -> None:
+        await websocket.accept(subprotocol=subprotocol)
         self._connections[conversation_id].append((user_id, websocket))
         logger.debug("WebSocket connected: user=%s conversation=%s", user_id, conversation_id)
 

@@ -119,11 +119,22 @@ class DisputeDetailResponse(BaseModel):
     misconduct_records: list[MisconductRecordResponse]
 
 
+class PublicMisconductRecordResponse(BaseModel):
+    """Sanitized public misconduct entry (never exposes internal admin/dispute/audit IDs)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    category: str
+    verified_reason: str
+    action_taken: MisconductAction
+    created_at: datetime
+
+
 class PublicMisconductSummaryResponse(BaseModel):
-    """Neutral public profile misconduct view (never exposes unverified reports or private evidence)."""
+    """Neutral public profile misconduct view (never exposes unverified reports or internal IDs)."""
 
     user_id: UUID
     profile_flag: str
     active_verified_misconduct_count: int
-    verified_records: list[MisconductRecordResponse]
+    verified_records: list[PublicMisconductRecordResponse]
 

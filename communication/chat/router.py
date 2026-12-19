@@ -14,6 +14,7 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
+from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy.orm import Session
 
 from communication.chat.schemas import (
@@ -31,11 +32,14 @@ from communication.contracts.ports import StoragePort
 from communication.shared.auth import (
     CurrentUser,
     WsAuthenticator,
+    ensure_active_user,
     get_active_user,
     get_ws_authenticator,
 )
+from communication.shared.config import settings
 from communication.shared.database import get_db
 from communication.shared.exceptions import Member4Error
+from communication.shared.uploads import read_upload_bounded
 
 logger = logging.getLogger(__name__)
 
@@ -139,8 +143,8 @@ async def upload_chat_image(
     current_user: CurrentUser = Depends(get_active_user),
     service: ChatService = Depends(get_chat_service),
 ) -> MessageResponse:
-    """Upload a validated JPEG/PNG/WebP image to Supabase Storage and post a message."""
-    content = await file.read()
+    """Upload a validated JPEG/PNG/WebP image to Supabase Storage using bounded streaming."""
+    content = await read_upload_bounded(file, settings.max_image_size_bytes)
     msg = service.upload_image_attachment(
         conversation_id,
         actor=current_user,
@@ -171,6 +175,29 @@ def get_attachment_preview_url(
     )
 
 
+def _extract_ws_token(websocket: WebSocket, query_token: str | None) -> tuple[str | None, str | None]:
+    """Extract WebSocket auth credential safely without logging tokens.
+
+    Precedence:
+    1. ``Authorization: Bearer <token>`` header (preferred for native/server clients).
+    2. ``Sec-WebSocket-Protocol`` header formatted as ``bearer.<token>`` (browser-safe;
+       avoids leaking tokens in URL query strings/proxy logs).
+    3. Legacy ``?token=`` query parameter (retained for backward compatibility;
+       Member 1 should migrate to short-lived WS tickets or subprotocol auth).
+    """
+    auth_header = websocket.headers.get("authorization")
+    if auth_header:
+        return auth_header, None
+
+    proto_header = websocket.headers.get("sec-websocket-protocol")
+    if proto_header:
+        for proto in [p.strip() for p in proto_header.split(",") if p.strip()]:
+            if proto.lower().startswith("bearer."):
+                return proto[7:], proto
+
+    return query_token, None
+
+
 @router.websocket("/ws/{conversation_id}")
 async def chat_websocket_endpoint(
     websocket: WebSocket,
@@ -182,25 +209,81 @@ async def chat_websocket_endpoint(
 ) -> None:
     """Authenticated WebSocket channel for real-time private and group exchange chat."""
     service = ChatService(db=db, storage_port=storage_port)
+    raw_token, selected_subprotocol = _extract_ws_token(websocket, token)
     try:
-        current_user = ws_authenticator(token)
+        current_user = ensure_active_user(ws_authenticator(raw_token))
         service.verify_membership(conversation_id, current_user.user_id)
     except Member4Error as exc:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason=exc.detail)
         return
+    except Exception:
+        await websocket.close(
+            code=status.WS_1008_POLICY_VIOLATION, reason="Authentication failed."
+        )
+        return
 
-    await chat_connection_manager.connect(conversation_id, current_user.user_id, websocket)
+    await chat_connection_manager.connect(
+        conversation_id, current_user.user_id, websocket, subprotocol=selected_subprotocol
+    )
     try:
         while True:
-            incoming = await websocket.receive_json()
-            text = str(incoming.get("message_text", ""))
-            client_msg_id = incoming.get("client_message_id")
             try:
+                incoming = await websocket.receive_json()
+            except ValueError:
+                await websocket.send_json(
+                    {
+                        "event": "chat.error",
+                        "error_code": "INVALID_JSON",
+                        "detail": "WebSocket payload must be valid JSON.",
+                    }
+                )
+                continue
+
+            if not isinstance(incoming, dict):
+                await websocket.send_json(
+                    {
+                        "event": "chat.error",
+                        "error_code": "INVALID_PAYLOAD",
+                        "detail": "WebSocket payload must be a JSON object.",
+                    }
+                )
+                continue
+
+            # Reject spoofed sender_id attempts if a client attempts to impersonate another user
+            if "sender_id" in incoming and str(incoming["sender_id"]) != str(current_user.user_id):
+                await websocket.send_json(
+                    {
+                        "event": "chat.error",
+                        "error_code": "FORBIDDEN_SENDER_SPOOFING",
+                        "detail": "Client-supplied sender_id is not permitted.",
+                    }
+                )
+                continue
+
+            try:
+                validated = SendMessageRequest.model_validate(
+                    {
+                        "message_text": incoming.get("message_text"),
+                        "client_message_id": incoming.get("client_message_id"),
+                    }
+                )
+            except PydanticValidationError:
+                await websocket.send_json(
+                    {
+                        "event": "chat.error",
+                        "error_code": "VALIDATION_ERROR",
+                        "detail": "Invalid message_text or client_message_id.",
+                    }
+                )
+                continue
+
+            try:
+                # Re-validates membership & persists using trusted current_user.user_id
                 saved = service.send_text_message(
                     conversation_id,
                     actor=current_user,
-                    message_text=text,
-                    client_message_id=client_msg_id,
+                    message_text=validated.message_text,
+                    client_message_id=validated.client_message_id,
                 )
             except Member4Error as exc:
                 await websocket.send_json(

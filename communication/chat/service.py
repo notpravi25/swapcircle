@@ -1,12 +1,11 @@
 """Business logic for Module B – Private and Group Chat."""
 
-import io
 import logging
 from datetime import timezone
 from uuid import UUID, uuid4
 
-from PIL import Image, UnidentifiedImageError
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from communication.chat.models import Conversation, ConversationMember, Message
@@ -30,19 +29,13 @@ from communication.shared.enums import (
 )
 from communication.shared.exceptions import (
     BusinessRuleError,
+    ExternalServiceError,
     NotFoundError,
     UnauthorizedParticipantError,
 )
+from communication.shared.uploads import validate_image_content
 
 logger = logging.getLogger(__name__)
-
-ALLOWED_IMAGE_MIME_TYPES: dict[str, str] = {
-    "image/jpeg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-}
-
-ALLOWED_PIL_FORMATS: set[str] = {"JPEG", "PNG", "WEBP"}
 
 
 def _as_utc(dt):
@@ -81,17 +74,14 @@ class ChatService:
         )
 
     def _count_unread(self, conversation_id: UUID, member: ConversationMember) -> int:
-        messages = self.db.scalars(
-            select(Message).where(Message.conversation_id == conversation_id)
-        ).all()
-        last_read = _as_utc(member.last_read_at)
-        count = 0
-        for msg in messages:
-            if msg.sender_id == member.user_id:
-                continue
-            if last_read is None or _as_utc(msg.created_at) > last_read:
-                count += 1
-        return count
+        """Compute unread count directly in SQL without loading message rows into Python."""
+        conditions = [
+            Message.conversation_id == conversation_id,
+            Message.sender_id != member.user_id,
+        ]
+        if member.last_read_at is not None:
+            conditions.append(Message.created_at > member.last_read_at)
+        return self.db.scalar(select(func.count()).select_from(Message).where(*conditions)) or 0
 
     def _to_conversation_response(
         self, conversation: Conversation, member: ConversationMember
@@ -230,7 +220,21 @@ class ChatService:
             client_message_id=client_message_id,
         )
         self.db.add(msg)
-        self.db.flush()
+        try:
+            self.db.flush()
+        except IntegrityError:
+            self.db.rollback()
+            if client_message_id:
+                existing = self.db.scalar(
+                    select(Message).where(
+                        Message.conversation_id == conversation_id,
+                        Message.sender_id == actor.user_id,
+                        Message.client_message_id == client_message_id,
+                    )
+                )
+                if existing is not None:
+                    return self._to_message_response(existing)
+            raise
 
         member.last_read_at = msg.created_at
 
@@ -297,39 +301,24 @@ class ChatService:
         conversation = self._load_conversation(conversation_id)
         member = self._require_member(conversation, actor.user_id)
 
-        ext = ALLOWED_IMAGE_MIME_TYPES.get(content_type.lower())
-        if not ext:
-            raise BusinessRuleError(
-                "Unsupported image type. Allowed formats: JPEG, PNG, WebP."
-            )
-        if len(content) == 0:
-            raise BusinessRuleError("Uploaded image file is empty.")
-        if len(content) > settings.max_image_size_bytes:
-            raise BusinessRuleError(
-                f"Image exceeds maximum allowed size of {settings.max_image_size_bytes} bytes."
-            )
-
-        # Verify actual image bytes with Pillow (prevents MIME-type spoofing)
-        try:
-            with Image.open(io.BytesIO(content)) as img:
-                img.verify()
-                if (img.format or "").upper() not in ALLOWED_PIL_FORMATS:
-                    raise BusinessRuleError("Image content format is not allowed.")
-        except BusinessRuleError:
-            raise
-        except (UnidentifiedImageError, OSError) as exc:
-            raise BusinessRuleError("Corrupted or invalid image file.") from exc
+        ext = validate_image_content(content, content_type, settings.max_image_size_bytes)
 
         storage_path = (
             f"exchanges/{conversation.exchange_id}/"
             f"conversations/{conversation.conversation_id}/{uuid4()}.{ext}"
         )
-        stored = self.storage_port.upload_file(
-            bucket=settings.supabase_storage_chat_bucket,
-            storage_path=storage_path,
-            content=content,
-            content_type=content_type.lower(),
-        )
+        try:
+            stored = self.storage_port.upload_file(
+                bucket=settings.supabase_storage_chat_bucket,
+                storage_path=storage_path,
+                content=content,
+                content_type=content_type.split(";")[0].strip().lower(),
+            )
+        except Exception as exc:
+            logger.exception("Chat image upload to storage failed for conversation %s", conversation_id)
+            raise ExternalServiceError(
+                "Failed to upload image attachment to secure storage."
+            ) from exc
 
         msg = Message(
             conversation_id=conversation_id,

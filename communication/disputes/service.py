@@ -1,10 +1,8 @@
 """Service layer for Module E – Disputes, Evidence, Verified Misconduct, and Appeals."""
 
-import io
 import logging
 from uuid import UUID, uuid4
 
-from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -22,6 +20,7 @@ from communication.disputes.schemas import (
     DisputeEvidenceResponse,
     DisputeParticipantReplyResponse,
     MisconductRecordResponse,
+    PublicMisconductRecordResponse,
     PublicMisconductSummaryResponse,
     ResolveAppealRequest,
     SubmitAppealRequest,
@@ -45,11 +44,14 @@ from communication.shared.enums import (
 )
 from communication.shared.exceptions import (
     BusinessRuleError,
+    ConflictError,
+    ExternalServiceError,
     ForbiddenError,
     InvalidStateTransitionError,
     NotFoundError,
     UnauthorizedParticipantError,
 )
+from communication.shared.uploads import validate_evidence_content
 
 logger = logging.getLogger(__name__)
 
@@ -255,33 +257,23 @@ class DisputeService:
             exchange = self._load_exchange(dispute.exchange_id)
             self._require_exchange_participant(exchange, actor.user_id)
 
-        mime_info = ALLOWED_EVIDENCE_MIME.get(content_type.lower())
-        if mime_info is None:
-            raise BusinessRuleError(
-                "Unsupported evidence file type. Allowed: JPEG, PNG, WebP, or PDF."
-            )
-        ext, ev_type = mime_info
-        if len(content) == 0:
-            raise BusinessRuleError("Evidence file cannot be empty.")
-        if len(content) > settings.max_image_size_bytes:
-            raise BusinessRuleError(
-                f"Evidence exceeds maximum size of {settings.max_image_size_bytes} bytes."
-            )
-
-        if ev_type == "IMAGE":
-            try:
-                with Image.open(io.BytesIO(content)) as img:
-                    img.verify()
-            except (UnidentifiedImageError, OSError) as exc:
-                raise BusinessRuleError("Corrupted or invalid image evidence file.") from exc
+        ext, ev_type = validate_evidence_content(
+            content, content_type, settings.max_image_size_bytes
+        )
 
         storage_path = f"disputes/{dispute.dispute_id}/{uuid4()}.{ext}"
-        stored = self.storage_port.upload_file(
-            bucket=settings.supabase_storage_dispute_bucket,
-            storage_path=storage_path,
-            content=content,
-            content_type=content_type.lower(),
-        )
+        try:
+            stored = self.storage_port.upload_file(
+                bucket=settings.supabase_storage_dispute_bucket,
+                storage_path=storage_path,
+                content=content,
+                content_type=content_type.split(";")[0].strip().lower(),
+            )
+        except Exception as exc:
+            logger.exception("Dispute evidence upload failed for dispute %s", dispute_id)
+            raise ExternalServiceError(
+                "Failed to upload dispute evidence to secure storage."
+            ) from exc
 
         evidence = DisputeEvidence(
             dispute_id=dispute.dispute_id,
@@ -421,13 +413,26 @@ class DisputeService:
             self.db.add(misconduct)
             self.db.flush()
 
-            mod_result = self.moderation_port.apply_account_restriction(
-                user_id=target_user_id,
-                action=action,
-                reason=payload.decision_reason.strip(),
-                admin_id=admin.user_id,
-                misconduct_id=misconduct.misconduct_id,
-            )
+            try:
+                mod_result = self.moderation_port.apply_account_restriction(
+                    user_id=target_user_id,
+                    action=action,
+                    reason=payload.decision_reason.strip(),
+                    admin_id=admin.user_id,
+                    misconduct_id=misconduct.misconduct_id,
+                )
+            except Exception as exc:
+                self.db.rollback()
+                raise ExternalServiceError(
+                    f"Member 2 moderation service error while recording misconduct: {exc}"
+                ) from exc
+
+            if not mod_result.success:
+                self.db.rollback()
+                raise ExternalServiceError(
+                    f"Member 2 moderation service rejected account action: {mod_result.message}"
+                )
+
             misconduct.moderation_audit_ref = mod_result.audit_reference_id
 
             notification_dispatcher.send(
@@ -481,6 +486,21 @@ class DisputeService:
             raise NotFoundError(f"Misconduct record '{misconduct_id}' not found.")
         if misconduct.user_id != actor.user_id:
             raise ForbiddenError("Only the affected user can appeal this misconduct record.")
+        if not misconduct.is_active:
+            raise BusinessRuleError(
+                "Cannot appeal a misconduct record that is no longer active."
+            )
+
+        existing_open = self.db.scalar(
+            select(UserAppeal).where(
+                UserAppeal.misconduct_id == misconduct_id,
+                UserAppeal.appeal_status.in_(
+                    [AppealStatus.SUBMITTED.value, AppealStatus.UNDER_REVIEW.value]
+                ),
+            )
+        )
+        if existing_open is not None:
+            raise ConflictError("An active appeal is already open for this misconduct record.")
 
         dispute = self._load_dispute(misconduct.dispute_id)
         if DisputeStatus(dispute.dispute_status) != DisputeStatus.APPEALED:
@@ -507,6 +527,14 @@ class DisputeService:
         if appeal is None:
             raise NotFoundError(f"Appeal '{appeal_id}' not found.")
 
+        if AppealStatus(appeal.appeal_status) not in {
+            AppealStatus.SUBMITTED,
+            AppealStatus.UNDER_REVIEW,
+        }:
+            raise InvalidStateTransitionError(
+                f"Appeal '{appeal_id}' is already closed with status '{appeal.appeal_status}'."
+            )
+
         if payload.appeal_status not in {
             AppealStatus.UPHELD,
             AppealStatus.OVERTURNED,
@@ -514,25 +542,37 @@ class DisputeService:
         }:
             raise BusinessRuleError("Appeal resolution must be UPHELD, OVERTURNED, or REJECTED.")
 
-        appeal.appeal_status = payload.appeal_status.value
-        appeal.reviewed_by = admin.user_id
-        appeal.resolution_reason = payload.resolution_reason.strip()
-        appeal.resolved_at = utc_now()
-
         misconduct = self.db.scalar(
             select(MisconductRecord).where(MisconductRecord.misconduct_id == appeal.misconduct_id)
         )
         dispute = self._load_dispute(appeal.dispute_id)
 
         if payload.appeal_status == AppealStatus.OVERTURNED and misconduct is not None:
+            try:
+                mod_result = self.moderation_port.apply_account_restriction(
+                    user_id=misconduct.user_id,
+                    action=MisconductAction.NONE,
+                    reason=f"Appeal overturned: {payload.resolution_reason.strip()}",
+                    admin_id=admin.user_id,
+                    misconduct_id=misconduct.misconduct_id,
+                )
+            except Exception as exc:
+                self.db.rollback()
+                raise ExternalServiceError(
+                    f"Member 2 moderation service error while lifting restriction: {exc}"
+                ) from exc
+
+            if not mod_result.success:
+                self.db.rollback()
+                raise ExternalServiceError(
+                    f"Could not overturn misconduct because Member 2 moderation failed: {mod_result.message}"
+                )
             misconduct.is_active = False
-            self.moderation_port.apply_account_restriction(
-                user_id=misconduct.user_id,
-                action=MisconductAction.NONE,
-                reason=f"Appeal overturned: {payload.resolution_reason.strip()}",
-                admin_id=admin.user_id,
-                misconduct_id=misconduct.misconduct_id,
-            )
+
+        appeal.appeal_status = payload.appeal_status.value
+        appeal.reviewed_by = admin.user_id
+        appeal.resolution_reason = payload.resolution_reason.strip()
+        appeal.resolved_at = utc_now()
 
         if DisputeStatus(dispute.dispute_status) == DisputeStatus.APPEALED:
             self._transition_dispute(dispute, DisputeStatus.RESOLVED)
@@ -552,7 +592,7 @@ class DisputeService:
     # --- Public Verified Misconduct Profile Summary ---
 
     def get_public_misconduct_summary(self, user_id: UUID) -> PublicMisconductSummaryResponse:
-        """Return ONLY active, admin-verified misconduct records (never unverified reports)."""
+        """Return ONLY active, admin-verified misconduct records without internal admin/dispute IDs."""
         records = self.db.scalars(
             select(MisconductRecord)
             .where(
@@ -580,6 +620,6 @@ class DisputeService:
             user_id=user_id,
             profile_flag=flag,
             active_verified_misconduct_count=len(records),
-            verified_records=[MisconductRecordResponse.model_validate(r) for r in records],
+            verified_records=[PublicMisconductRecordResponse.model_validate(r) for r in records],
         )
 

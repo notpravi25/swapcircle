@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from communication.shared.database import Base, utc_now
@@ -77,6 +77,7 @@ class Message(Base):
             "client_message_id",
             name="uq_message_client_idempotency",
         ),
+        Index("ix_messages_conversation_created", "conversation_id", "created_at"),
     )
 
     message_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)

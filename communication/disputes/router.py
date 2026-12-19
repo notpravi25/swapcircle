@@ -21,7 +21,9 @@ from communication.disputes.schemas import (
 )
 from communication.disputes.service import DisputeService
 from communication.shared.auth import CurrentUser, get_active_user, require_admin
+from communication.shared.config import settings
 from communication.shared.database import get_db
+from communication.shared.uploads import read_upload_bounded
 
 router = APIRouter(prefix="/api/v1/disputes", tags=["Disputes & Misconduct"])
 
@@ -88,8 +90,8 @@ async def upload_dispute_evidence(
     current_user: CurrentUser = Depends(get_active_user),
     service: DisputeService = Depends(get_dispute_service),
 ) -> DisputeEvidenceResponse:
-    """Upload supporting evidence image/PDF securely to Supabase Storage."""
-    content = await file.read()
+    """Upload supporting evidence image/PDF securely to Supabase Storage using bounded streaming."""
+    content = await read_upload_bounded(file, settings.max_image_size_bytes)
     return service.upload_evidence(
         dispute_id,
         actor=current_user,
