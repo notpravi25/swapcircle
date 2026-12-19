@@ -11,9 +11,13 @@ interface NavbarProps {
 const NAV_ITEMS: { id: NavTab; label: string }[] = [
   { id: "home", label: "Home" },
   { id: "my-items", label: "My items" },
+  { id: "discover", label: "Discover" },
   { id: "circles", label: "Circles" },
   { id: "exchange", label: "Exchange" },
   { id: "impact", label: "Impact" },
+  { id: "activity", label: "Activity" },
+  { id: "profile", label: "Profile" },
+  { id: "admin", label: "Admin preview" },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -37,7 +41,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </span>
         </button>
 
-        <nav className="hidden sm:flex items-center gap-1">
+        <nav className="hidden lg:flex items-center gap-1 overflow-x-auto">
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
             return (
@@ -45,7 +49,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`relative px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
+                className={`relative whitespace-nowrap px-2 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
                   isActive
                     ? "bg-[#E6DFF0] text-[#3B263D]"
                     : "text-[#5B4F55] hover:bg-[#EFE7DD]"
@@ -66,7 +70,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
 
       {/* Mobile navigation */}
-      <nav className="flex sm:hidden items-center justify-around px-2 pb-2 gap-1 overflow-x-auto">
+      <nav className="flex lg:hidden items-center px-2 pb-2 gap-1 overflow-x-auto">
         {NAV_ITEMS.map((item) => {
           const isActive = activeTab === item.id;
           return (

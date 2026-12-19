@@ -1,4 +1,4 @@
-export type NavTab = "home" | "my-items" | "circles" | "exchange" | "impact";
+export type NavTab = "home" | "my-items" | "circles" | "exchange" | "impact" | "discover" | "profile" | "activity" | "admin";
 
 export type AcceptanceStatus = "pending" | "accepted" | "rejected";
 
@@ -25,6 +25,11 @@ export interface UserListing {
   reserved_circle_code?: string;
   icon_key: "headphones" | "shirt" | "book" | "bottle" | "lamp";
   tint: "lavender" | "peach" | "sage" | "sand";
+  photos?: string[];
+  verification_status?: "Pending" | "Verified" | "Failed" | "Requires review";
+  description?: string;
+  wanted?: string[];
+  locality?: string;
 }
 
 export interface WantedCandidate {
@@ -35,6 +40,8 @@ export interface WantedCandidate {
   initial: string;
   tint: "lavender" | "peach" | "sage" | "sand";
   selected: boolean;
+  distance_km?: number;
+  condition?: number;
 }
 
 export interface CircleParticipant {
@@ -54,6 +61,7 @@ export interface CircleParticipant {
     from_name: string;
   };
   acceptance_status: AcceptanceStatus;
+  availability_confirmation?: boolean;
   handover_confirmation: boolean;
   receipt_confirmation: boolean;
 }

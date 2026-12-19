@@ -3,11 +3,13 @@ import { ArrowRight, RefreshCw } from "lucide-react";
 import { ImpactStats, NavTab, UserListing } from "../types/swapcircle";
 import { ConditionDots } from "../components/common/ConditionDots";
 import { ItemIcon } from "../components/common/ItemIcon";
+import type { DemoExchange } from "./ExchangeWorkspace";
 
 interface HomePageProps {
   listings: UserListing[];
   impact: ImpactStats;
   onNavigate: (tab: NavTab) => void;
+  exchange: DemoExchange;
 }
 
 const TINT_CLASSES: Record<UserListing["tint"], string> = {
@@ -21,6 +23,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   listings,
   impact,
   onNavigate,
+  exchange,
 }) => {
   return (
     <div className="space-y-8">
@@ -84,40 +87,30 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="space-y-3">
             <div className="flex items-center gap-2.5 text-xs">
               <span className="px-2.5 py-0.5 rounded-full bg-[#F5E0D3] text-[#9A4C2A] font-medium">
-                New match
+                {exchange.phase === "proposed" ? "Sample match" : "Exchange"}
               </span>
-              <span className="text-[#7E7177]">Found today at 09:12</span>
+              <span className="text-[#7E7177]">{exchange.phase}</span>
             </div>
             <h2 className="font-display text-2xl font-bold text-[#2A2226]">
-              A circle is ready for you
+              {exchange.phase === "completed" ? "Your circle is complete" : "Your current circle"}
             </h2>
             <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
-              <span className="px-3 py-1 rounded-full bg-[#F5E0D3] text-[#5B2E1A]">
-                You
-              </span>
-              <span className="text-[#9E9096]">→</span>
-              <span className="px-3 py-1 rounded-full bg-[#DDE8D9] text-[#2B4026]">
-                Kabir
-              </span>
-              <span className="text-[#9E9096]">→</span>
-              <span className="px-3 py-1 rounded-full bg-[#E6DFF0] text-[#3B263D]">
-                Meera
-              </span>
-              <span className="text-[#9E9096]">→</span>
-              <span className="px-3 py-1 rounded-full bg-[#F5E0D3] text-[#5B2E1A]">
-                You
-              </span>
+              {exchange.participants.map(p => <React.Fragment key={p.user_id}>
+                <span className="px-3 py-1 rounded-full bg-[#E6DFF0] text-[#3B263D]">{p.display_name}</span>
+                <span className="text-[#9E9096]">→</span>
+              </React.Fragment>)}
+              <span className="px-3 py-1 rounded-full bg-[#F5E0D3] text-[#5B2E1A]">You</span>
             </div>
             <p className="text-sm text-[#5E5258] leading-relaxed">
-              You give <strong className="text-[#2A2226]">Wireless Headphones</strong>{" "}
-              and receive <strong className="text-[#2A2226]">Atomic Habits</strong>.
-              All three people must accept before anything is locked in.
+              You give <strong className="text-[#2A2226]">{exchange.participants[0].offered_item.item_name}</strong>{" "}
+              and receive <strong className="text-[#2A2226]">{exchange.participants[0].received_item.item_name}</strong>.
+              All participants must accept and confirm availability before reservation.
             </p>
           </div>
           <div>
             <button
               type="button"
-              onClick={() => onNavigate("circles")}
+              onClick={() => onNavigate("exchange")}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#5C3B5E] text-white text-sm font-medium hover:bg-[#4B2F4D] transition-colors cursor-pointer"
             >
               Review circle <ArrowRight className="w-4 h-4" />
