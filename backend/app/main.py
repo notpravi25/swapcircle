@@ -8,6 +8,7 @@ routers onto this same application during final integration.
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import sys
 from pathlib import Path
 
@@ -20,6 +21,20 @@ if _REPO_ROOT not in sys.path:
 
 from app.routers import locations, matching
 from communication.router import register_member4_routes
+from communication.shared.config import DEV_AUTH_ALLOWED_ENVIRONMENTS, settings
+from communication.shared.database import init_db
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Initialize local SQLite tables in dev/test; production PostgreSQL uses Member 2's Alembic."""
+    if (
+        settings.environment in DEV_AUTH_ALLOWED_ENVIRONMENTS
+        and settings.database_url.startswith("sqlite")
+    ):
+        init_db()
+    yield
+
 
 app = FastAPI(
     title="SwapCircle API – Integrated Platform (Member 3 + Member 4)",
@@ -30,6 +45,7 @@ app = FastAPI(
         "private/group WebSocket chat, notifications, verified reviews, disputes, "
         "and immutable exchange history."
     ),
+    lifespan=lifespan,
 )
 
 # Member 3 routers

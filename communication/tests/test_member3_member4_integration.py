@@ -243,3 +243,25 @@ def test_member3_bridge_still_rejects_disconnected_subcycles(
     )
     assert resp.status_code == 400
     assert "disconnected" in resp.json()["detail"].lower()
+
+
+def test_unified_app_health_and_openapi_routes_mount_cleanly(
+    unified_client: tuple[TestClient, InMemoryMatchingRepository, MockItemEligibilityAdapter],
+) -> None:
+    """Verify the unified backend/app/main.py serves both Member 3 and Member 4 routes cleanly."""
+    client, _repo, _elig = unified_client
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert "member3-matching-and-location" in health.json()["modules"]
+    assert "member4-communication-and-lifecycle" in health.json()["modules"]
+
+    paths = client.get("/openapi.json").json()["paths"]
+    assert "/api/v1/matching/generate" in paths
+    assert "/api/v1/locations/discover" in paths
+    assert "/api/v1/exchanges/proposals/from-match" in paths
+    assert "/api/v1/chat/conversations" in paths
+    assert "/api/v1/notifications" in paths
+    assert "/api/v1/reviews" in paths
+    assert "/api/v1/disputes" in paths
+    assert "/api/v1/history/impact/community" in paths
+
