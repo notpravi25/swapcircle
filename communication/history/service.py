@@ -63,7 +63,7 @@ class HistoryAndImpactService:
         events = self.db.scalars(
             select(ExchangeEvent)
             .where(ExchangeEvent.exchange_id == exchange_id)
-            .order_by(ExchangeEvent.created_at.asc())
+            .order_by(ExchangeEvent.sequence_number.asc(), ExchangeEvent.created_at.asc())
         ).all()
 
         return ExchangeTimelineResponse(
@@ -98,9 +98,14 @@ class HistoryAndImpactService:
             for row in rows
         ]
 
-    def get_item_reuse_history(self, item_id: UUID) -> ItemReuseHistoryResponse:
+    def get_item_reuse_history(
+        self, item_id: UUID, actor: CurrentUser | None = None
+    ) -> ItemReuseHistoryResponse:
         rows = self.db.scalars(
             select(ExchangeParticipant)
+            .options(
+                selectinload(ExchangeParticipant.exchange).selectinload(ExchangeCycle.participants)
+            )
             .join(ExchangeCycle)
             .where(
                 ExchangeParticipant.offered_item_id == item_id,
@@ -108,11 +113,18 @@ class HistoryAndImpactService:
             )
             .order_by(ExchangeCycle.completed_at.asc())
         ).all()
-        exchange_ids = [r.exchange_id for r in rows]
+
+        visible_exchange_ids: list[UUID] = []
+        if actor is not None:
+            for row in rows:
+                participant_ids = {p.user_id for p in row.exchange.participants}
+                if actor.is_admin or actor.user_id in participant_ids:
+                    visible_exchange_ids.append(row.exchange_id)
+
         return ItemReuseHistoryResponse(
             item_id=item_id,
-            completed_reuse_count=len(exchange_ids),
-            completed_exchange_ids=exchange_ids,
+            completed_reuse_count=len(rows),
+            completed_exchange_ids=visible_exchange_ids,
         )
 
     def get_community_impact(self) -> CommunityImpactResponse:
@@ -135,7 +147,9 @@ class HistoryAndImpactService:
             environmental_estimate=_build_estimate(total_reused_items),
         )
 
-    def get_user_impact(self, user_id: UUID) -> UserImpactResponse:
+    def get_user_impact(
+        self, user_id: UUID, actor: CurrentUser | None = None
+    ) -> UserImpactResponse:
         participations = self.db.scalars(
             select(ExchangeParticipant)
             .options(selectinload(ExchangeParticipant.exchange))
@@ -147,11 +161,15 @@ class HistoryAndImpactService:
             for p in participations
             if ExchangeStatus(p.exchange.exchange_status) == ExchangeStatus.COMPLETED
         )
-        cancelled_count = sum(
-            1
-            for p in participations
-            if ExchangeStatus(p.exchange.exchange_status) == ExchangeStatus.CANCELLED
-        )
+
+        # Personal cancellation counts are private (visible only to self or admin)
+        cancelled_count: int | None = None
+        if actor is not None and (actor.is_admin or actor.user_id == user_id):
+            cancelled_count = sum(
+                1
+                for p in participations
+                if ExchangeStatus(p.exchange.exchange_status) == ExchangeStatus.CANCELLED
+            )
 
         return UserImpactResponse(
             user_id=user_id,

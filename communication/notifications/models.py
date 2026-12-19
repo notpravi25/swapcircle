@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, String, Text, Uuid
+from sqlalchemy import JSON, Boolean, DateTime, Index, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from communication.shared.database import Base, utc_now
@@ -13,6 +13,10 @@ class Notification(Base):
     """Persistent user notification supporting exchange and chat references."""
 
     __tablename__ = "notifications"
+    __table_args__ = (
+        UniqueConstraint("user_id", "dedup_key", name="uq_notification_user_dedup"),
+        Index("ix_notifications_user_read_created", "user_id", "is_read", "created_at"),
+    )
 
     notification_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), primary_key=True, default=uuid4

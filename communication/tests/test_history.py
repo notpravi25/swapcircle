@@ -123,8 +123,11 @@ def test_impact_tracker_and_item_reuse_statistics(
 ) -> None:
     ex_id = _run_completed_three_person_exchange(client, sample_users, sample_items)
 
-    # Item reuse history
-    item_reuse = client.get(f"/api/v1/history/items/{sample_items['keyboard']}/reuse").json()
+    # Item reuse history: participant sees exchange ID; unauthenticated caller sees count only
+    item_reuse = client.get(
+        f"/api/v1/history/items/{sample_items['keyboard']}/reuse",
+        headers=auth_headers(sample_users["alice"]),
+    ).json()
     assert item_reuse["completed_reuse_count"] == 1
     assert item_reuse["completed_exchange_ids"] == [ex_id]
 

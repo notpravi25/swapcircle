@@ -3,7 +3,18 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Uuid, event
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    Uuid,
+    event,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from communication.shared.database import Base, utc_now
@@ -14,6 +25,10 @@ class ExchangeEvent(Base):
     """Append-only event log recording every lifecycle and dispute milestone."""
 
     __tablename__ = "exchange_events"
+    __table_args__ = (
+        UniqueConstraint("exchange_id", "sequence_number", name="uq_exchange_event_seq"),
+        Index("ix_exchange_events_exchange_seq", "exchange_id", "sequence_number"),
+    )
 
     event_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     exchange_id: Mapped[UUID] = mapped_column(
@@ -22,6 +37,7 @@ class ExchangeEvent(Base):
         index=True,
         nullable=False,
     )
+    sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
     event_type: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     actor_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     event_metadata: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)

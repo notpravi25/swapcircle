@@ -2,6 +2,7 @@
 
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from communication.history.models import ExchangeEvent
@@ -17,9 +18,18 @@ def record_exchange_event(
     metadata: dict | None = None,
     is_private_dispute_event: bool = False,
 ) -> ExchangeEvent:
-    """Append an immutable exchange history event within the current DB transaction."""
+    """Append an immutable, monotonically sequenced exchange history event."""
+    max_seq = (
+        db.scalar(
+            select(func.max(ExchangeEvent.sequence_number)).where(
+                ExchangeEvent.exchange_id == exchange_id
+            )
+        )
+        or 0
+    )
     event = ExchangeEvent(
         exchange_id=exchange_id,
+        sequence_number=max_seq + 1,
         event_type=event_type.value,
         actor_id=actor_id,
         event_metadata=metadata or {},
@@ -28,4 +38,3 @@ def record_exchange_event(
     db.add(event)
     db.flush()
     return event
-

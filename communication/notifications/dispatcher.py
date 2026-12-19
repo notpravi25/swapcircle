@@ -2,16 +2,19 @@
 
 import logging
 from collections.abc import Iterable
+import threading
 from typing import Protocol
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from communication.notifications.models import Notification
 from communication.shared.enums import NotificationEventType
 
 logger = logging.getLogger(__name__)
+_DEDUP_LOCK = threading.Lock()
 
 
 class NotificationChannel(Protocol):
@@ -58,8 +61,50 @@ class NotificationDispatcher:
             dedup_key=dedup_key,
             extra_data=extra_data or {},
         )
-        db.add(notification)
-        db.flush()
+        if dedup_key:
+            dialect_name = db.get_bind().dialect.name if db.get_bind() is not None else ""
+            if dialect_name == "sqlite":
+                with _DEDUP_LOCK:
+                    existing = db.scalar(
+                        select(Notification).where(
+                            Notification.user_id == user_id,
+                            Notification.dedup_key == dedup_key,
+                        )
+                    )
+                    if existing is not None:
+                        return existing
+                    db.add(notification)
+                    try:
+                        db.flush()
+                    except IntegrityError:
+                        db.rollback()
+                        existing = db.scalar(
+                            select(Notification).where(
+                                Notification.user_id == user_id,
+                                Notification.dedup_key == dedup_key,
+                            )
+                        )
+                        if existing is not None:
+                            return existing
+                        raise
+            else:
+                try:
+                    with db.begin_nested():
+                        db.add(notification)
+                        db.flush()
+                except IntegrityError:
+                    existing = db.scalar(
+                        select(Notification).where(
+                            Notification.user_id == user_id,
+                            Notification.dedup_key == dedup_key,
+                        )
+                    )
+                    if existing is not None:
+                        return existing
+                    raise
+        else:
+            db.add(notification)
+            db.flush()
 
         for channel in self._extra_channels:
             try:

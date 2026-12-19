@@ -92,6 +92,22 @@ def get_active_user(current_user: CurrentUser = Depends(get_current_user)) -> Cu
     return ensure_active_user(current_user)
 
 
+def get_optional_active_user(
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+    x_user_name: str | None = Header(default=None, alias="X-User-Name"),
+) -> CurrentUser | None:
+    """Optional auth dependency for endpoints that return extra fields only to authorized callers."""
+    if not x_user_id or not _is_dev_header_auth_permitted():
+        return None
+    try:
+        return get_current_user(
+            x_user_id=x_user_id, x_user_role=x_user_role, x_user_name=x_user_name
+        )
+    except UnauthorizedError:
+        return None
+
+
 def require_admin(current_user: CurrentUser = Depends(get_active_user)) -> CurrentUser:
     """Guard ensuring only active, trusted administrators can invoke admin endpoints."""
     if not current_user.is_admin:

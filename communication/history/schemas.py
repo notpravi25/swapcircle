@@ -13,6 +13,7 @@ class ExchangeEventResponse(BaseModel):
 
     event_id: UUID
     exchange_id: UUID
+    sequence_number: int
     event_type: str
     actor_id: UUID | None
     event_metadata: dict
@@ -65,7 +66,7 @@ class CommunityImpactResponse(BaseModel):
 class UserImpactResponse(BaseModel):
     user_id: UUID
     completed_exchanges: int
-    cancelled_exchanges: int
+    cancelled_exchanges: int | None = None
     reused_items_contributed: int
     environmental_estimate: EnvironmentalEstimate
 
