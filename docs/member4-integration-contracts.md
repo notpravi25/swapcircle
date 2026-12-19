@@ -123,11 +123,13 @@ def generate_signed_url(self, bucket: str, storage_path: str, expires_in_seconds
 
 ---
 
-## 4. Matching Engine Contract (Member 3)
+## 4. Matching Engine Integration (Member 3 – LIVE Bridge Implemented)
 
-Member 3 submits finalized candidate cycles to `POST /api/v1/exchanges/proposals` using either:
-1. An authenticated trusted internal principal (`UserRole.SERVICE` or `UserRole.ADMIN`), OR
-2. A participating user (`UserRole.USER` whose `user_id` is in `participants`).
+Member 3's matching engine (`matching-engine/` and `backend/app/routers/matching.py`) and Member 4's lifecycle/notifications (`communication/`) are now mounted together on [`backend/app/main.py`](../backend/app/main.py) and connected via [`communication/integrations/member3_bridge.py`](../communication/integrations/member3_bridge.py):
+
+- **`POST /api/v1/exchanges/proposals/from-match`** accepts Member 3's `CandidateCycleOut` JSON directly (`exchange_type: "two_way" | "three_way" | "extended_circular"` and `hops: [{giver_user_id, receiver_user_id, item_id}]`), converts it via `convert_member3_cycle_to_proposal`, and enforces Member 4's full proposal authorization, single-connected-cycle graph validation, and Member 2 `ItemEligibilityPort` checks.
+- **`Member4NotificationEmitter`** implements Member 3's `NotificationEmitter.emit_new_compatible_item_alert(...)` protocol, persisting deduplicated `NEW_MATCH` alerts directly into Member 4's `notifications` table.
+- **`POST /api/v1/exchanges/proposals`** remains available for canonical `CreateProposalRequest` payloads from an authenticated `UserRole.SERVICE`/`ADMIN` or participating `UserRole.USER`:
 
 ```json
 {

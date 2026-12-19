@@ -24,6 +24,10 @@ from communication.exchange_lifecycle.schemas import (
     RejectProposalRequest,
 )
 from communication.exchange_lifecycle.service import ExchangeLifecycleService
+from communication.integrations.member3_bridge import (
+    CreateProposalFromMatchRequest,
+    convert_member3_cycle_to_proposal,
+)
 from communication.shared.auth import CurrentUser, get_active_user, require_admin
 from communication.shared.database import get_db
 
@@ -56,6 +60,22 @@ def create_exchange_proposal(
 ) -> ExchangeDetailResponse:
     """Create a new exchange proposal from Member 3's finalized candidate cycle."""
     exchange = service.create_proposal(payload, actor=current_user)
+    return ExchangeDetailResponse.model_validate(exchange)
+
+
+@router.post(
+    "/proposals/from-match",
+    response_model=ExchangeDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_exchange_proposal_from_member3_match(
+    payload: CreateProposalFromMatchRequest,
+    current_user: CurrentUser = Depends(get_active_user),
+    service: ExchangeLifecycleService = Depends(get_exchange_service),
+) -> ExchangeDetailResponse:
+    """Convert Member 3's CandidateCycleOut (hops) directly into a validated Member 4 proposal."""
+    converted = convert_member3_cycle_to_proposal(payload)
+    exchange = service.create_proposal(converted, actor=current_user)
     return ExchangeDetailResponse.model_validate(exchange)
 
 
