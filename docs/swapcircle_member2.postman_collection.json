@@ -1,0 +1,229 @@
+{
+  "info": {
+    "name": "SwapCircle API (Member 2 Foundation)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Member 2 REST endpoints: Health, Auth, Users, Items, Wanted Items, Geotag Image Upload, Atomic Reservations, Ownership History, and Admin/Audit."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000/api/v1" },
+    { "key": "token", "value": "REPLACE_WITH_SUPABASE_JWT" },
+    { "key": "adminToken", "value": "REPLACE_WITH_ADMIN_JWT" },
+    { "key": "cronSecret", "value": "dev-cron-secret-change-in-production" },
+    { "key": "itemId", "value": "item_headphones" },
+    { "key": "exchangeId", "value": "ex_1042" }
+  ],
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        }
+      ]
+    },
+    {
+      "name": "Auth & Users",
+      "item": [
+        {
+          "name": "Sync Authenticated User",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/auth/sync"
+          }
+        },
+        {
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/users/me"
+          }
+        },
+        {
+          "name": "Update Private Location",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitude\": 17.7815,\n  \"longitude\": 83.377,\n  \"locality\": \"Rushikonda\",\n  \"location_type\": \"registered\"\n}"
+            },
+            "url": "{{baseUrl}}/users/me/location"
+          }
+        },
+        {
+          "name": "Get Public Profile",
+          "request": { "method": "GET", "url": "{{baseUrl}}/users/usr_you/public" }
+        }
+      ]
+    },
+    {
+      "name": "Items & Geotagging",
+      "item": [
+        {
+          "name": "Create Item Listing",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"item_name\": \"Wireless Headphones\",\n  \"category_id\": \"electronics\",\n  \"description\": \"Boxed with original charging cable.\",\n  \"condition\": \"like_new\",\n  \"availability_status\": \"available\",\n  \"wanted_items\": [\n    { \"preference_type\": \"category\", \"preferred_category\": \"books\", \"description\": \"Non-fiction\" }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/items"
+          }
+        },
+        {
+          "name": "List My Items",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/items/mine"
+          }
+        },
+        {
+          "name": "Toggle Availability",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"availability_status\": \"unavailable\"\n}" },
+            "url": "{{baseUrl}}/items/{{itemId}}/availability"
+          }
+        },
+        {
+          "name": "Upload Geotag Image",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "image_type", "value": "geotag_verification", "type": "text" },
+                { "key": "file", "type": "file", "src": "" }
+              ]
+            },
+            "url": "{{baseUrl}}/items/{{itemId}}/images"
+          }
+        },
+        {
+          "name": "Get Ownership History",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/items/{{itemId}}/ownership-history"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reservations",
+      "item": [
+        {
+          "name": "Validate Cycle Eligibility",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"item_ids\": [\"item_headphones\", \"item_bottle\", \"item_book\"]\n}"
+            },
+            "url": "{{baseUrl}}/reservations/validate"
+          }
+        },
+        {
+          "name": "Reserve Cycle Atomically",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"exchange_id\": \"{{exchangeId}}\",\n  \"item_ids\": [\"item_headphones\", \"item_bottle\", \"item_book\"]\n}"
+            },
+            "url": "{{baseUrl}}/reservations"
+          }
+        },
+        {
+          "name": "Get Exchange Reservations",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/reservations/{{exchangeId}}"
+          }
+        },
+        {
+          "name": "Release Reservations (Pre-Handover)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Cancelled prior to handover.\"\n}" },
+            "url": "{{baseUrl}}/reservations/{{exchangeId}}/release"
+          }
+        },
+        {
+          "name": "Trigger Expiry Job (Cron)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Cron-Secret", "value": "{{cronSecret}}" }],
+            "url": "{{baseUrl}}/internal/jobs/expire-reservations"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin & Audit",
+      "item": [
+        {
+          "name": "Admin Stats",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/stats"
+          }
+        },
+        {
+          "name": "Pending Review Listings",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/listings/pending-review"
+          }
+        },
+        {
+          "name": "Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/audit-logs"
+          }
+        },
+        {
+          "name": "Get Platform Config",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/config"
+          }
+        }
+      ]
+    }
+  ]
+}
