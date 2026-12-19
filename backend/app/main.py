@@ -9,10 +9,12 @@ routers onto this same application during final integration.
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import os
 import sys
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 # Ensure repository root is importable when launched via `uvicorn app.main:app --app-dir backend`
 _REPO_ROOT = str(Path(__file__).resolve().parents[2])
@@ -37,7 +39,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="SwapCircle API – Integrated Platform (Member 3 + Member 4)",
+    title="SwapCircle API – Integrated Platform (Member 1 + Member 3 + Member 4)",
     version="1.0.0",
     description=(
         "Location-based discovery (PostGIS), graph-based circular exchange matching "
@@ -46,6 +48,22 @@ app = FastAPI(
         "and immutable exchange history."
     ),
     lifespan=lifespan,
+)
+
+# Allow Member 1's React/Vite frontend to call the unified FastAPI backend
+_cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # Member 3 routers

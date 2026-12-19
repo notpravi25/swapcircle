@@ -1,0 +1,196 @@
+import {
+  ChatMessage,
+  CircleParticipant,
+  ImpactStats,
+  UserListing,
+  WantedCandidate,
+} from "../types/swapcircle";
+
+export const INITIAL_LISTINGS: UserListing[] = [
+  {
+    item_id: "item-headphones",
+    item_name: "Wireless Headphones",
+    category: "Electronics",
+    condition: 5,
+    condition_label: "Like new",
+    notes: "boxed, original cable",
+    availability_status: "Reserved",
+    reserved_circle_code: "#1042",
+    icon_key: "headphones",
+    tint: "lavender",
+  },
+  {
+    item_id: "item-jacket",
+    item_name: "Denim Jacket",
+    category: "Clothing",
+    condition: 4,
+    condition_label: "Good",
+    notes: "size M · light wear",
+    availability_status: "Available",
+    icon_key: "shirt",
+    tint: "peach",
+  },
+  {
+    item_id: "item-atomic",
+    item_name: "Atomic Habits",
+    category: "Books",
+    condition: 3,
+    condition_label: "Fair",
+    notes: "light corner crease",
+    availability_status: "Available",
+    icon_key: "book",
+    tint: "sage",
+  },
+  {
+    item_id: "item-bottle",
+    item_name: "Steel Bottle",
+    category: "Lifestyle",
+    condition: 4,
+    condition_label: "Good",
+    notes: "750ml insulated",
+    availability_status: "Available",
+    icon_key: "bottle",
+    tint: "sand",
+  },
+];
+
+export const INITIAL_WANTED_CANDIDATES: WantedCandidate[] = [
+  {
+    id: "w-1",
+    item_name: "Atomic Habits",
+    category: "Books",
+    owner_name: "Meera",
+    initial: "A",
+    tint: "lavender",
+    selected: true,
+  },
+  {
+    id: "w-2",
+    item_name: "Steel Bottle",
+    category: "Lifestyle",
+    owner_name: "Kabir",
+    initial: "S",
+    tint: "sand",
+    selected: false,
+  },
+  {
+    id: "w-3",
+    item_name: "Rain Jacket",
+    category: "Fashion",
+    owner_name: "Isha",
+    initial: "R",
+    tint: "lavender",
+    selected: true,
+  },
+  {
+    id: "w-4",
+    item_name: "Desk Lamp",
+    category: "Home",
+    owner_name: "Rohan",
+    initial: "D",
+    tint: "sand",
+    selected: false,
+  },
+  {
+    id: "w-5",
+    item_name: "Yoga Mat",
+    category: "Fitness",
+    owner_name: "Anaya",
+    initial: "Y",
+    tint: "sage",
+    selected: false,
+  },
+  {
+    id: "w-6",
+    item_name: "Film Camera",
+    category: "Electronics",
+    owner_name: "Dev",
+    initial: "F",
+    tint: "sand",
+    selected: false,
+  },
+];
+
+export const INITIAL_CIRCLE_PARTICIPANTS: CircleParticipant[] = [
+  {
+    user_id: "u-you",
+    display_name: "You",
+    initial: "Y",
+    accent: "peach",
+    offered_item: {
+      item_id: "item-headphones",
+      item_name: "Wireless Headphones",
+      condition: 5,
+      icon_key: "headphones",
+    },
+    received_item: {
+      item_id: "item-meera-book",
+      item_name: "Atomic Habits",
+      from_name: "Meera",
+    },
+    acceptance_status: "pending",
+    handover_confirmation: false,
+    receipt_confirmation: false,
+  },
+  {
+    user_id: "u-kabir",
+    display_name: "Kabir",
+    initial: "K",
+    accent: "sage",
+    offered_item: {
+      item_id: "item-kabir-bottle",
+      item_name: "Steel Bottle",
+      condition: 4,
+      icon_key: "bottle",
+    },
+    received_item: {
+      item_id: "item-headphones",
+      item_name: "Wireless Headphones",
+      from_name: "you",
+    },
+    acceptance_status: "pending",
+    handover_confirmation: false,
+    receipt_confirmation: false,
+  },
+  {
+    user_id: "u-meera",
+    display_name: "Meera",
+    initial: "M",
+    accent: "lavender",
+    offered_item: {
+      item_id: "item-meera-book",
+      item_name: "Atomic Habits",
+      condition: 3,
+      icon_key: "book",
+    },
+    received_item: {
+      item_id: "item-kabir-bottle",
+      item_name: "Steel Bottle",
+      from_name: "Kabir",
+    },
+    acceptance_status: "accepted",
+    handover_confirmation: false,
+    receipt_confirmation: false,
+  },
+];
+
+export const INITIAL_CHAT_MESSAGES: ChatMessage[] = [
+  {
+    message_id: "m-1",
+    sender_name: "Meera",
+    message_text: "Hi both! I can hand over on Saturday afternoon.",
+    created_at: "09:18",
+  },
+  {
+    message_id: "m-2",
+    sender_name: "Kabir",
+    message_text: "Saturday works. I will bring the bottle.",
+    created_at: "09:22",
+  },
+];
+
+export const INITIAL_IMPACT: ImpactStats = {
+  estimated_co2_saved_kg: 186,
+  items_reused: 12,
+  circles_closed: 5,
+};

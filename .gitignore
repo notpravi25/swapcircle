@@ -8,6 +8,11 @@ __pycache__/
 venv/
 env/
 
+# Node / Frontend (Vite + TypeScript)
+node_modules/
+dist/
+*.tsbuildinfo
+
 # Environment & local dev databases
 .env
 .env.*
