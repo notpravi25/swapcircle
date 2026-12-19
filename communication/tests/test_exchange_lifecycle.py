@@ -390,10 +390,15 @@ def test_cancellation_during_handover_holds_reservations_and_marks_disputed(
 
 def test_expiry_event_from_member2_releases_pre_handover_reservation(
     client: TestClient,
+    db_session: Session,
     sample_users: dict[str, UUID],
     sample_items: dict[str, UUID],
     mock_ports: dict[str, object],
 ) -> None:
+    from datetime import timedelta
+    from communication.exchange_lifecycle.models import ExchangeCycle
+    from communication.shared.database import utc_now
+
     exchange = _create_three_person_proposal(client, sample_users, sample_items)
     ex_id = exchange["exchange_id"]
     for name in ("alice", "bob", "charlie"):
@@ -403,6 +408,12 @@ def test_expiry_event_from_member2_releases_pre_handover_reservation(
             f"/api/v1/exchanges/{ex_id}/confirm-availability",
             headers=auth_headers(sample_users[name]),
         )
+
+    # Advance past confirmation_deadline so expiry is genuinely eligible
+    ex_row = db_session.scalar(select(ExchangeCycle).where(ExchangeCycle.exchange_id == UUID(ex_id)))
+    assert ex_row is not None
+    ex_row.confirmation_deadline = utc_now() - timedelta(minutes=1)
+    db_session.commit()
 
     # Regular user cannot trigger expiry
     r_unauth = client.post(

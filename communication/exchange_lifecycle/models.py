@@ -80,8 +80,8 @@ class ExchangeParticipant(Base):
         nullable=False,
     )
     user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), index=True, nullable=False)
-    offered_item_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
-    received_item_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    offered_item_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), index=True, nullable=False)
+    received_item_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), index=True, nullable=False)
 
     acceptance_status: Mapped[str] = mapped_column(
         String(20), default=AcceptanceStatus.PENDING.value, nullable=False
@@ -134,4 +134,42 @@ class ExchangeCancellation(Base):
     )
 
     exchange: Mapped["ExchangeCycle"] = relationship(back_populates="cancellation")
+
+
+class ExchangeExternalOperation(Base):
+    """Durable operation log for idempotent, recoverable Member 2 external calls.
+
+    Enforces single active claim per (exchange_id, operation_type) and records
+    PENDING / SUCCEEDED / FAILED / AMBIGUOUS states so retries never duplicate
+    ownership transfers or silently mask external failures.
+    """
+
+    __tablename__ = "exchange_external_operations"
+    __table_args__ = (
+        UniqueConstraint(
+            "exchange_id",
+            "operation_type",
+            name="uq_exchange_external_operation_type",
+        ),
+    )
+
+    operation_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    exchange_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("exchange_cycles.exchange_id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    operation_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    result_payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
 

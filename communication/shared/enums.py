@@ -129,3 +129,17 @@ class AppealStatus(StrEnum):
     OVERTURNED = "OVERTURNED"
     REJECTED = "REJECTED"
 
+
+class ExternalOperationType(StrEnum):
+    RESERVE = "RESERVE"
+    RELEASE_CANCEL = "RELEASE_CANCEL"
+    RELEASE_EXPIRE = "RELEASE_EXPIRE"
+    OWNERSHIP_TRANSFER = "OWNERSHIP_TRANSFER"
+
+
+class ExternalOperationStatus(StrEnum):
+    PENDING = "PENDING"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    AMBIGUOUS = "AMBIGUOUS"
+

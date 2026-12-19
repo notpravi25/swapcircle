@@ -44,7 +44,7 @@ def enable_test_dev_auth(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture()
-def db_session() -> Generator[Session, None, None]:
+def db_engine():
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -52,16 +52,27 @@ def db_session() -> Generator[Session, None, None]:
         future=True,
     )
     Base.metadata.create_all(bind=engine)
-    TestingSession = sessionmaker(
-        bind=engine, autoflush=False, autocommit=False, expire_on_commit=False
+    try:
+        yield engine
+    finally:
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+@pytest.fixture()
+def db_session_factory(db_engine):
+    return sessionmaker(
+        bind=db_engine, autoflush=False, autocommit=False, expire_on_commit=False
     )
-    session = TestingSession()
+
+
+@pytest.fixture()
+def db_session(db_session_factory) -> Generator[Session, None, None]:
+    session = db_session_factory()
     try:
         yield session
     finally:
         session.close()
-        Base.metadata.drop_all(bind=engine)
-        engine.dispose()
 
 
 @pytest.fixture()
@@ -106,14 +117,18 @@ def mock_ports(
 @pytest.fixture()
 def test_app(
     enable_test_dev_auth: None,
-    db_session: Session,
+    db_session_factory,
     mock_ports: dict[str, object],
 ) -> FastAPI:
     app = FastAPI()
     register_member4_routes(app)
 
     def _override_db() -> Generator[Session, None, None]:
-        yield db_session
+        session = db_session_factory()
+        try:
+            yield session
+        finally:
+            session.close()
 
     app.dependency_overrides[get_db] = _override_db
     app.dependency_overrides[get_item_eligibility_port] = lambda: mock_ports["eligibility"]

@@ -241,3 +241,4 @@ def test_ws_authenticator_is_injectable_dependency(
             event = ws.receive_json()
             assert event["event"] == "chat.message"
             assert event["data"]["sender_id"] == str(sample_users["alice"])
+

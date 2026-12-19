@@ -63,6 +63,16 @@ class OwnershipTransferFailedError(Member4Error):
     error_code = "OWNERSHIP_TRANSFER_FAILED"
 
 
+class ExternalServiceError(Member4Error):
+    status_code = status.HTTP_502_BAD_GATEWAY
+    error_code = "EXTERNAL_SERVICE_ERROR"
+
+
+class PayloadTooLargeError(Member4Error):
+    status_code = status.HTTP_413_CONTENT_TOO_LARGE
+    error_code = "PAYLOAD_TOO_LARGE"
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Register consistent Member 4 error responses on the shared FastAPI app."""
 

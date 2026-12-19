@@ -75,6 +75,7 @@ class ReservationResult(BaseModel):
     reservation_ids: list[UUID] = Field(default_factory=list)
     state: ReservationState
     conflict_item_ids: list[UUID] = Field(default_factory=list)
+    ambiguous: bool = False
     message: str = ""
 
 
@@ -82,6 +83,7 @@ class ReservationReleaseResult(BaseModel):
     success: bool
     released_count: int = 0
     state: ReservationState
+    ambiguous: bool = False
     message: str = ""
 
 
@@ -93,12 +95,14 @@ class ReservationPort(Protocol):
         exchange_id: UUID,
         items: list[ItemReservationSpec],
         expires_at: datetime | None = None,
+        idempotency_key: str | None = None,
     ) -> ReservationResult: ...
 
     def release_reservations(
         self,
         exchange_id: UUID,
         reason: str,
+        idempotency_key: str | None = None,
     ) -> ReservationReleaseResult: ...
 
     def get_reservation_state(self, exchange_id: UUID) -> ReservationState: ...
@@ -117,6 +121,7 @@ class OwnershipTransferResult(BaseModel):
     success: bool
     transferred_item_ids: list[UUID] = Field(default_factory=list)
     auto_relisted: bool = False  # Must remain False per SwapCircle business rules
+    ambiguous: bool = False
     message: str = ""
 
 
@@ -127,6 +132,7 @@ class OwnershipTransferPort(Protocol):
         self,
         exchange_id: UUID,
         transfers: list[ItemTransferSpec],
+        idempotency_key: str | None = None,
     ) -> OwnershipTransferResult: ...
 
 

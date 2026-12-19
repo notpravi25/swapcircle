@@ -125,6 +125,17 @@ def confirm_item_availability(
     return ExchangeDetailResponse.model_validate(exchange)
 
 
+@router.post("/{exchange_id}/retry-reservation", response_model=ExchangeDetailResponse)
+def retry_exchange_reservation(
+    exchange_id: UUID,
+    current_user: CurrentUser = Depends(get_active_user),
+    service: ExchangeLifecycleService = Depends(get_exchange_service),
+) -> ExchangeDetailResponse:
+    """Safely retry Member 2 reservation after a deterministic failure once all owners confirmed."""
+    exchange = service.retry_reservation(exchange_id, actor=current_user)
+    return ExchangeDetailResponse.model_validate(exchange)
+
+
 @router.post("/{exchange_id}/cancel", response_model=ExchangeDetailResponse)
 def cancel_exchange(
     exchange_id: UUID,
