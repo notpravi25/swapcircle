@@ -20,7 +20,7 @@ from communication.disputes.schemas import (
     UserAppealResponse,
 )
 from communication.disputes.service import DisputeService
-from communication.shared.auth import CurrentUser, get_active_user, require_admin
+from communication.shared.auth import CurrentUser, get_active_user, get_current_user, require_admin
 from communication.shared.config import settings
 from communication.shared.database import get_db
 from communication.shared.uploads import read_upload_bounded
@@ -146,10 +146,10 @@ def record_admin_decision(
 def submit_misconduct_appeal(
     misconduct_id: UUID,
     payload: SubmitAppealRequest,
-    current_user: CurrentUser = Depends(get_active_user),
+    current_user: CurrentUser = Depends(get_current_user),
     service: DisputeService = Depends(get_dispute_service),
 ) -> UserAppealResponse:
-    """Submit an appeal contesting an admin-verified misconduct record."""
+    """Submit an appeal contesting an admin-verified misconduct record (restricted users may appeal)."""
     return service.submit_appeal(misconduct_id, payload, actor=current_user)
 
 

@@ -21,6 +21,7 @@ from app.core.assumed_interfaces import (
     get_notification_emitter,
     get_repository,
 )
+from app.core.rate_limit import rate_limiter as m2_rate_limiter
 from app.main import app as unified_app
 from app.services import _engine as _  # noqa: F401
 from models import (
@@ -47,6 +48,11 @@ from communication.contracts.mocks import (
 from communication.integrations.member3_bridge import (
     Member4NotificationEmitter,
     normalize_entity_uuid,
+)
+from communication.shared.auth import (
+    get_current_user as m4_get_current_user,
+    get_optional_active_user as m4_get_optional_active_user,
+    get_ws_authenticator as m4_get_ws_authenticator,
 )
 from communication.shared.database import get_db
 from communication.shared.enums import ExchangeStatus, ExchangeType
@@ -84,6 +90,10 @@ def unified_client(
             session.close()
 
     saved_overrides = dict(unified_app.dependency_overrides)
+    # Isolate Member 3 <-> Member 4 bridge tests using explicit test dev-header auth
+    unified_app.dependency_overrides.pop(m4_get_current_user, None)
+    unified_app.dependency_overrides.pop(m4_get_optional_active_user, None)
+    unified_app.dependency_overrides.pop(m4_get_ws_authenticator, None)
     unified_app.dependency_overrides[get_repository] = lambda: repo
     unified_app.dependency_overrides[get_notification_emitter] = lambda: m4_notifier
     unified_app.dependency_overrides[get_db] = _override_db
@@ -93,10 +103,12 @@ def unified_client(
     unified_app.dependency_overrides[get_account_moderation_port] = lambda: moderation
     unified_app.dependency_overrides[get_storage_port] = lambda: storage
 
+    m2_rate_limiter.reset()
     try:
         with TestClient(unified_app) as client:
             yield client, repo, eligibility
     finally:
+        m2_rate_limiter.reset()
         unified_app.dependency_overrides.clear()
         unified_app.dependency_overrides.update(saved_overrides)
 

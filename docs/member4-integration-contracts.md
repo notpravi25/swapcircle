@@ -232,9 +232,32 @@ Member 2 owns Alembic migrations for the shared PostgreSQL database. Member 4 de
 
 ---
 
-## 7. Known Limitations & Unresolved External Dependencies
+## 7. Live Member 2 ↔ Member 4 Service Integration (`communication/integrations/member2_bridge.py`)
 
-1. **PostgreSQL runtime verification:** All automated tests currently run on in-memory SQLite (PostgreSQL server is not provisioned in this standalone workspace). Full PostgreSQL integration tests (including row-level locking and Alembic migrations) must be executed once combined with Member 2's Supabase PostgreSQL instance.
-2. **Real Supabase JWT & WebSocket ticket verification:** Owned by Member 2; currently verified via injectable dependency overrides and test-only dev auth.
-3. **Multi-worker WebSocket pub/sub:** `ChatConnectionManager` tracks live sockets in process memory; if deployed across multiple Render worker instances, Member 2/4 should back broadcasts with Redis Pub/Sub or Supabase Realtime.
-4. **Ambiguous external operation reconciliation endpoint:** `AMBIGUOUS` states in `exchange_external_operations` intentionally halt blind retries; once Member 2 exposes a status-lookup endpoint by `idempotency_key`, an admin/reconciler job can resolve `AMBIGUOUS` rows automatically.
+In the unified FastAPI entrypoint (`backend/app/main.py`), `wire_member2_into_member4(app)` replaces all Member 4 development mocks and fail-closed auth defaults with live adapters wired directly into Member 2's authoritative backend services:
+
+| Member 4 Port / Auth Hook | Live Adapter (`communication/integrations/member2_bridge.py`) | Member 2 Authoritative Service / Table |
+| :--- | :--- | :--- |
+| `get_current_user` | `member2_current_user_dependency` | `app.core.permissions.get_current_user` (Supabase JWT verification + `users` sync) |
+| `get_optional_active_user` | `member2_optional_active_user_dependency` | `app.core.security.decode_supabase_jwt` + `get_or_sync_user` (returns `None` if anonymous/inactive) |
+| `get_ws_authenticator` | `make_member2_ws_authenticator` | `app.core.security.decode_supabase_jwt` + `get_or_sync_user` + `ensure_active_user` |
+| `ItemEligibilityPort` | `Member2ItemEligibilityAdapter` | `app.services.reservation_service.validate_items_eligibility` + `app.models.item.Item` + active `User` check |
+| `ReservationPort` | `Member2ReservationAdapter` | `app.services.reservation_service.reserve_cycle_items` & `release_reservations` (idempotent + conflict-safe) |
+| `OwnershipTransferPort` | `Member2OwnershipTransferAdapter` | `app.services.ownership_service.execute_atomic_ownership_transfer` (state-guarded, atomic, no auto-relist) |
+| `AccountModerationPort` | `Member2AccountModerationAdapter` | `app.models.user.User.account_status` (`suspended`/`deactivated`/`active`) + `app.services.audit_service.write_audit_log` |
+| `StoragePort` | `Member2StorageAdapter` | `app.services.storage_service.StorageService` (`upload_bytes` + `create_signed_url`) |
+
+### Important Cross-Service Behaviour Notes
+- **Active-reservation conflicts:** `Member2ItemEligibilityAdapter` validates existence, ownership, active owner status, `availability_status == "available"`, and `verification_status == "verified"`. Overlapping reservation locks are enforced atomically by `Member2ReservationAdapter` → `reservation_service.reserve_cycle_items` (returning `409 Conflict` and recording `RESERVATION_CONFLICT` history events).
+- **Restricted-user appeals:** `POST /api/v1/disputes/misconduct/{misconduct_id}/appeals` authenticates via `get_current_user` (not `get_active_user`) so a legitimately suspended user can still appeal their own active misconduct record while blocked (`403`) from all operational endpoints.
+- **Ambiguous external errors:** Unexpected non-domain exceptions in `Member2ReservationAdapter` or `Member2OwnershipTransferAdapter` return `ambiguous=True` so Member 4 marks `exchange_external_operations.status = "AMBIGUOUS"` and halts uncontrolled blind retries until reconciled.
+
+---
+
+## 8. Known Limitations & Unresolved External Dependencies
+
+1. **PostgreSQL runtime verification:** Local development lacks `psql`, `psycopg`, and `psycopg2`; all automated unit and live Member 2 ↔ Member 4 integration tests (including multi-threaded concurrency and partial unique index conflict enforcement) currently execute against SQLite. Real PostgreSQL `SELECT ... FOR UPDATE` row-locking and Alembic migration verification MUST be executed against PostgreSQL before production deployment.
+2. **Overlapping Table Definitions in Shared PostgreSQL (Alembic Consolidation Required):** Both Member 2 (`backend/app/models/exchange.py`) and Member 4 (`communication/exchange_lifecycle/models.py`, `communication/notifications/models.py`) define tables named `exchange_cycles`, `exchange_participants`, and `notifications` with differing column types (`String(36)` + lowercase enums vs `Uuid(as_uuid=True)` + uppercase enums). In the local dual-SQLite setup, `member2_bridge.py` synchronizes the mirror rows across databases; before sharing a single PostgreSQL database, Member 2's Alembic migration must unify those 3 overlapping table definitions and foreign keys.
+3. **Local-mode Chat Attachment Serving:** In `STORAGE_BACKEND=local`, Member 2's `StorageService.read_local_private_file` currently allowlists only `item-verification-originals` and `dispute-evidence` (not `chat-attachments`), and `/api/v1/media/private-dev/...` is admin-only. In production (`STORAGE_BACKEND=supabase`), Supabase Storage signed URLs support any configured private bucket (including `chat-attachments`) once provisioned.
+4. **Multi-worker WebSocket pub/sub:** `ChatConnectionManager` tracks live sockets in process memory; if deployed across multiple Render worker instances, Member 2/4 should back broadcasts with Redis Pub/Sub or Supabase Realtime.
+5. **Ambiguous external operation reconciliation endpoint:** `AMBIGUOUS` states in `exchange_external_operations` intentionally halt blind retries; once Member 2 exposes a status-lookup endpoint by `idempotency_key`, an admin/reconciler job can resolve `AMBIGUOUS` rows automatically.

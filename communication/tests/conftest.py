@@ -1,14 +1,14 @@
 """Shared pytest fixtures using isolated in-memory SQLite + mock Member 2 ports."""
 
 from collections.abc import Generator
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from communication.contracts.mocks import (
     MockAccountModerationAdapter,
@@ -44,13 +44,21 @@ def enable_test_dev_auth(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture()
-def db_engine():
+def db_engine(tmp_path: Path):
+    db_file = tmp_path / "member4_test.db"
     engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+        f"sqlite:///{db_file.as_posix()}",
+        connect_args={"check_same_thread": False, "timeout": 30},
         future=True,
     )
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(dbapi_conn, _rec):
+        cursor = dbapi_conn.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON;")
+        cursor.execute("PRAGMA busy_timeout=30000;")
+        cursor.close()
+
     Base.metadata.create_all(bind=engine)
     try:
         yield engine

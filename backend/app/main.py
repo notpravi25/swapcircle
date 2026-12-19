@@ -32,6 +32,7 @@ from app.database.connection import get_db
 from app.models.user import User
 from app.routers import admin, auth, items, locations, matching, reservations, users
 from app.services.storage_service import storage_service
+from communication.integrations.member2_bridge import wire_member2_into_member4
 from communication.router import register_member4_routes
 from communication.shared.config import (
     DEV_AUTH_ALLOWED_ENVIRONMENTS,
@@ -91,6 +92,10 @@ app.include_router(matching.router)
 
 # Member 4 routers + domain exception handlers (already prefixed with /api/v1/*)
 register_member4_routes(app)
+
+# Wire Member 2's real Supabase JWT auth, item eligibility, atomic reservations,
+# atomic ownership transfer, admin moderation/audit, and storage into Member 4!
+wire_member2_into_member4(app)
 
 
 @app.get("/health", tags=["System"])
