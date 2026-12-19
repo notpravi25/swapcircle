@@ -1,0 +1,66 @@
+"""SwapCircle Graph-Based Matching Engine & Location Services package."""
+
+from cycle_detector import annotate_item_conflicts, detect_all_cycles, detect_cycles_for_user
+from graph_builder import GraphContext, build_matching_graph, evaluate_preference_match
+from location import (
+    ALLOWED_RADIUS_OPTIONS_KM,
+    DEFAULT_SEARCH_RADIUS_KM,
+    evaluate_cycle_distances,
+    haversine_km,
+    is_within_radius,
+    sanitize_distance_km,
+    validate_coordinates,
+)
+from models import (
+    AccountStatus,
+    AvailabilityStatus,
+    CandidateCycle,
+    Coordinates,
+    ExchangeType,
+    HandoverHop,
+    ItemCondition,
+    ListingItem,
+    MatchEdge,
+    MatchingConfig,
+    MatchQuality,
+    PreferenceType,
+    ScoreBreakdown,
+    UserProfile,
+    VerificationStatus,
+    WantedPreference,
+)
+from scoring import rank_cycles, score_cycle
+
+__all__ = [
+    "ALLOWED_RADIUS_OPTIONS_KM",
+    "DEFAULT_SEARCH_RADIUS_KM",
+    "AccountStatus",
+    "AvailabilityStatus",
+    "CandidateCycle",
+    "Coordinates",
+    "ExchangeType",
+    "GraphContext",
+    "HandoverHop",
+    "ItemCondition",
+    "ListingItem",
+    "MatchEdge",
+    "MatchQuality",
+    "MatchingConfig",
+    "PreferenceType",
+    "ScoreBreakdown",
+    "UserProfile",
+    "VerificationStatus",
+    "WantedPreference",
+    "annotate_item_conflicts",
+    "build_matching_graph",
+    "detect_all_cycles",
+    "detect_cycles_for_user",
+    "evaluate_cycle_distances",
+    "evaluate_preference_match",
+    "haversine_km",
+    "is_within_radius",
+    "rank_cycles",
+    "sanitize_distance_km",
+    "score_cycle",
+    "validate_coordinates",
+]
